@@ -15,6 +15,7 @@ const PRESET_COLORS = [
   { name: 'Фиолетовый', hex: '#d500f9' },
 ];
 
+
 const MODES: { value: LightMode; label: string }[] = [
   { value: 'off', label: 'Выкл' },
   { value: 'solid', label: 'Светит' },
