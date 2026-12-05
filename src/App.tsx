@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState, useSyncExternalStore } from 'react';
 import {
   ChallengerRearSvg,
   type LightMode,
@@ -29,6 +29,32 @@ const SIDES: { value: LightSide; label: string }[] = [
   { value: 'right', label: 'Правый' },
 ];
 
+/**
+ * Одна колонка: узкий экран, но только если он достаточно высокий.
+ * Телефон в альбомной ориентации низкий и широкий — там две колонки удобнее,
+ * иначе шапка и превью съедают весь экран ещё до первого контрола.
+ */
+const COMPACT_QUERY = '(max-width: 900px) and (min-height: 540px)';
+/** Маленький экран в любой ориентации: крупнее тач-зоны, плотнее отступы. */
+const PHONE_QUERY = '(max-width: 560px), (max-height: 540px)';
+
+function useMediaQuery(query: string): boolean {
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      const mql = window.matchMedia(query);
+      mql.addEventListener('change', onChange);
+      return () => mql.removeEventListener('change', onChange);
+    },
+    [query],
+  );
+
+  return useSyncExternalStore(
+    subscribe,
+    () => window.matchMedia(query).matches,
+    () => false,
+  );
+}
+
 interface ZoneSectionProps {
   title: string;
   zone: ZoneConfig;
@@ -54,8 +80,17 @@ function ZoneSection({
   brightness,
   onBrightnessChange,
 }: ZoneSectionProps) {
+  const isPhone = useMediaQuery(PHONE_QUERY);
+  const card = isPhone ? { ...styles.card, ...styles.cardPhone } : styles.card;
+  const btn = isPhone ? { ...styles.modeBtn, ...styles.modeBtnPhone } : styles.modeBtn;
+  const swatch = isPhone ? { ...styles.swatch, ...styles.swatchPhone } : styles.swatch;
+  const picker = isPhone
+    ? { ...styles.colorPicker, ...styles.colorPickerPhone }
+    : styles.colorPicker;
+  const slider = isPhone ? { ...styles.slider, ...styles.sliderPhone } : styles.slider;
+
   return (
-    <section style={styles.card}>
+    <section style={card}>
       <h2 style={styles.cardTitle}>{title}</h2>
 
       <div style={styles.row}>
@@ -65,7 +100,7 @@ function ZoneSection({
             type="color"
             value={zone.color}
             onChange={(e) => onZoneChange({ ...zone, color: e.target.value })}
-            style={styles.colorPicker}
+            style={picker}
           />
           <div style={styles.presets}>
             {PRESET_COLORS.map((c) => (
@@ -74,7 +109,7 @@ function ZoneSection({
                 title={c.name}
                 onClick={() => onZoneChange({ ...zone, color: c.hex })}
                 style={{
-                  ...styles.swatch,
+                  ...swatch,
                   backgroundColor: c.hex,
                   outline: zone.color === c.hex ? '2px solid #fff' : 'none',
                 }}
@@ -92,7 +127,7 @@ function ZoneSection({
               key={m.value}
               onClick={() => onZoneChange({ ...zone, mode: m.value })}
               style={{
-                ...styles.modeBtn,
+                ...btn,
                 ...(zone.mode === m.value ? styles.modeBtnActive : {}),
               }}
             >
@@ -110,7 +145,7 @@ function ZoneSection({
               key={s.value}
               onClick={() => onSideChange(s.value)}
               style={{
-                ...styles.modeBtn,
+                ...btn,
                 ...(side === s.value ? styles.modeBtnActive : {}),
               }}
             >
@@ -130,7 +165,7 @@ function ZoneSection({
             step={5}
             value={span}
             onChange={(e) => onSpanChange(Number(e.target.value))}
-            style={styles.slider}
+            style={slider}
           />
           <span style={styles.hint}>
             100% — всё кольцо, 50% — только наружная часть, 60% — наружная и немного внутренней
@@ -148,7 +183,7 @@ function ZoneSection({
             step={5}
             value={brightness}
             onChange={(e) => onBrightnessChange(Number(e.target.value))}
-            style={styles.slider}
+            style={slider}
           />
         </div>
       )}
@@ -163,7 +198,7 @@ function ZoneSection({
             step={50}
             value={zone.speed}
             onChange={(e) => onZoneChange({ ...zone, speed: Number(e.target.value) })}
-            style={styles.slider}
+            style={slider}
           />
         </div>
       )}
@@ -212,10 +247,54 @@ export default function App() {
     setTrunkSide('both');
   };
 
+  const isCompact = useMediaQuery(COMPACT_QUERY);
+  const isPhone = useMediaQuery(PHONE_QUERY);
+
+  const card = isPhone ? { ...styles.card, ...styles.cardPhone } : styles.card;
+  const swatch = isPhone ? { ...styles.swatch, ...styles.swatchPhone } : styles.swatch;
+  const presetBtn = isPhone
+    ? { ...styles.presetActionBtn, ...styles.presetActionBtnPhone }
+    : styles.presetActionBtn;
+
+  const page: React.CSSProperties = {
+    ...styles.page,
+    padding: isPhone ? '12px 12px 32px' : '20px 28px',
+  };
+  const header: React.CSSProperties = {
+    ...styles.header,
+    flexDirection: isCompact ? 'column' : 'row',
+    alignItems: isCompact ? 'flex-start' : 'center',
+    gap: isCompact ? 10 : 0,
+    marginBottom: isCompact ? 14 : 20,
+  };
+  const title: React.CSSProperties = { ...styles.title, fontSize: isPhone ? 16 : 19 };
+  const layout: React.CSSProperties = {
+    ...styles.layout,
+    gridTemplateColumns: isCompact ? '1fr' : '1fr 360px',
+    gap: isCompact ? 14 : 24,
+  };
+  // На узком экране превью липнет к верху, чтобы машина была видна при настройке.
+  // Ширина ограничена через vh (пропорция SVG 1200:660), иначе на планшете и в
+  // альбомной ориентации залипшая картинка съедала бы пол-экрана.
+  const previewWrapper: React.CSSProperties = isCompact
+    ? {
+        ...styles.previewWrapper,
+        position: 'sticky',
+        top: 0,
+        zIndex: 5,
+        boxShadow: '0 10px 24px rgba(0,0,0,0.8)',
+      }
+    : styles.previewWrapper;
+  // Сама карточка остаётся во всю ширину (иначе контент проезжает по бокам
+  // залипшего блока), а ужимается картинка внутри неё.
+  const previewInner: React.CSSProperties = isCompact
+    ? { maxWidth: 'min(100%, 55vh)', marginLeft: 'auto', marginRight: 'auto' }
+    : {};
+
   return (
-    <div style={styles.page}>
-      <header style={styles.header}>
-        <h1 style={styles.title}>Dodge Challenger SRT — Конфигуратор задней оптики</h1>
+    <div style={page}>
+      <header style={header}>
+        <h1 style={title}>Dodge Challenger SRT — Конфигуратор задней оптики</h1>
         <div style={styles.bodyColorWrap}>
           <span style={{ fontSize: 13, color: '#94a3b8' }}>Цвет кузова:</span>
           {[
@@ -230,7 +309,7 @@ export default function App() {
               title={c.name}
               onClick={() => setBodyColor(c.hex)}
               style={{
-                ...styles.swatch,
+                ...swatch,
                 backgroundColor: c.hex,
                 outline: bodyColor === c.hex ? '2px solid #3b82f6' : 'none',
               }}
@@ -239,20 +318,22 @@ export default function App() {
         </div>
       </header>
 
-      <div style={styles.layout}>
+      <div style={layout}>
         {/* Визуализатор */}
-        <div style={styles.previewWrapper}>
-          <ChallengerRearSvg
-            outline={outline}
-            outlineSide={outlineSide}
-            outlineSpan={outlineSpan}
-            outlineBrightness={outlineBrightness}
-            innerBar={innerBar}
-            innerSide={innerSide}
-            trunkBar={trunkBar}
-            trunkSide={trunkSide}
-            bodyColor={bodyColor}
-          />
+        <div style={previewWrapper}>
+          <div style={previewInner}>
+            <ChallengerRearSvg
+              outline={outline}
+              outlineSide={outlineSide}
+              outlineSpan={outlineSpan}
+              outlineBrightness={outlineBrightness}
+              innerBar={innerBar}
+              innerSide={innerSide}
+              trunkBar={trunkBar}
+              trunkSide={trunkSide}
+              bodyColor={bodyColor}
+            />
+          </div>
         </div>
 
         {/* Панель управления */}
@@ -286,11 +367,11 @@ export default function App() {
           />
 
           {/* 4. Быстрые пресеты */}
-          <section style={styles.card}>
+          <section style={card}>
             <h2 style={styles.cardTitle}>4. Быстрые пресеты</h2>
             <div style={styles.btnGroup}>
               <button
-                style={styles.presetActionBtn}
+                style={presetBtn}
                 onClick={() =>
                   applyPreset(
                     { color: '#ff1717', mode: 'solid', speed: 600 },
@@ -302,7 +383,7 @@ export default function App() {
                 Габариты + Зелёный
               </button>
               <button
-                style={styles.presetActionBtn}
+                style={presetBtn}
                 onClick={() =>
                   applyPreset(
                     { color: '#76ff03', mode: 'solid', speed: 600 },
@@ -314,7 +395,7 @@ export default function App() {
                 Стоп (Всё зелёное)
               </button>
               <button
-                style={styles.presetActionBtn}
+                style={presetBtn}
                 onClick={() =>
                   applyPreset(
                     { color: '#ff1717', mode: 'solid', speed: 600 },
@@ -326,7 +407,7 @@ export default function App() {
                 Аварийка
               </button>
               <button
-                style={styles.presetActionBtn}
+                style={presetBtn}
                 onClick={() =>
                   applyPreset(
                     { color: '#ff1717', mode: 'off', speed: 600 },
@@ -370,6 +451,7 @@ const styles: Record<string, React.CSSProperties> = {
   bodyColorWrap: {
     display: 'flex',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: 8,
   },
   layout: {
@@ -425,6 +507,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   presets: {
     display: 'flex',
+    flexWrap: 'wrap',
     gap: 8,
   },
   swatch: {
@@ -472,5 +555,32 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 11,
     color: '#64748b',
     lineHeight: 1.4,
+  },
+
+  /* ---- накладки для узких экранов: крупнее тач-зоны, плотнее отступы ---- */
+  cardPhone: {
+    padding: 13,
+    borderRadius: 10,
+  },
+  modeBtnPhone: {
+    flex: '1 1 68px',
+    padding: '10px 8px',
+    fontSize: 13,
+  },
+  swatchPhone: {
+    width: 28,
+    height: 28,
+  },
+  colorPickerPhone: {
+    width: 46,
+    height: 34,
+  },
+  sliderPhone: {
+    padding: '8px 0',
+  },
+  presetActionBtnPhone: {
+    flex: '1 1 140px',
+    padding: '10px 8px',
+    fontSize: 13,
   },
 };
